@@ -1,5 +1,1 @@
-{"km":192,"scale":40,"tzs_tkm":180,"pay":0.07,"diesel":3200,"axle_max":[8,18,24],
-"fine":{"spidi":30000,"mizani":500000,"tani":150000},
-"co":[["Ziwa Fuel",24],["Nyanda Fresh",28],["Mwamba Saruji",34],["Nyota Cargo",26],["Kasi FMCG",20]],
-"grade":[[0,0],[12,0.01],[40,0.03],[70,-0.02],[105,0.045],[130,-0.045],[160,0]],
-"scale_km":85,"police":[35,150],"fuel":[60,120],"rest":[95]}
+{"km": 192, "scale": 40, "tzs_tkm": 180, "pay": 0.07, "diesel": 3200, "axle_max": [8, 18, 24], "fine": {"spidi": 30000, "mizani": 500000, "tani": 150000}, "co": [["Ziwa Fuel", 24], ["Nyanda Fresh", 28], ["Mwamba Saruji", 34], ["Nyota Cargo", 26], ["Kasi FMCG", 20]], "grade": [[0, 0], [12, 0.01], [40, 0.03], [70, -0.02], [105, 0.045], [130, -0.045], [160, 0]], "scale_km": 85, "police": [35, 150], "fuel": [60, 120], "rest": [95], "towns": [["Dar es Salaam", 0, 30], ["Kibaha", 37, 45], ["Mlandizi", 62, 68], ["Chalinze", 102, 110], ["Morogoro", 180, 194]], "trucks": [["Nordik R500", 370, "b71c1c", 2.8, 0.0], ["Stern Actro", 350, "cfd8dc", 2.6, 0.0], ["Simba HW371", 273, "f9a825", 2.7, 0.0], ["Joka J6", 300, "1565c0", 2.5, 0.0], ["Delta XF", 340, "2e7d32", 2.9, 0.0], ["Bavaria TGS", 324, "eeeeee", 2.4, 1.4]]}

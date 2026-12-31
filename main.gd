@@ -17,6 +17,10 @@ var cars = []
 var run = false
 var far = false
 var T = {}
+var truck_i = -1
+var town = []
+var snd
+var phase = 0.0
 
 func _ready():
     R = JSON.parse_string(FileAccess.get_file_as_string("res://rules.json"))
@@ -39,7 +43,20 @@ func _ready():
         r.add_child(l)
         ui.add_child(r)
         btns[n] = r
+    var gen = AudioStreamGenerator.new()
+    gen.mix_rate = 22050.0
+    gen.buffer_length = 0.2
+    var pl = AudioStreamPlayer.new()
+    pl.stream = gen
+    pl.volume_db = -16
+    add_child(pl)
+    pl.play()
+    snd = pl.get_stream_playback()
     menu()
+    if "--smoke" in OS.get_cmdline_user_args():
+        truck_i = 5
+        start(0, 1)
+        T.km = 34.0
 
 func label(pos, size):
     var l = Label.new()
@@ -77,22 +94,83 @@ func world():
     for i in 40:
         things.append(box(self, Vector3(0.2, 0.05, 4), Vector3(0, 0.02, -i * 10), Color.WHITE))
         var side = -9 if i % 2 == 0 else 9
-        things.append(box(self, Vector3(2, 5, 2), Vector3(side, 2.5, -i * 10), Color(0.1, 0.3, 0.1)))
+        things.append(tree(Vector3(side + randf_range(-2, 2), 0, -i * 10)))
+        var h = house(Vector3(-side * randf_range(1.6, 2.6), 0, -i * 10 - 5))
+        things.append(h)
+        town.append(h)
     truck = Node3D.new()
     add_child(truck)
-    box(truck, Vector3(2.5, 2.6, 2.5), Vector3(0, 1.9, -1), Color(0.8, 0.2, 0.15))
+    build_truck(0)
+    cam = Camera3D.new()
+    add_child(cam)
+
+func ball(parent, r, pos, color, mesh = null):
+    var m = box(parent, Vector3.ONE, pos, color)
+    var mat = m.mesh.material
+    if mesh == null:
+        mesh = SphereMesh.new()
+        mesh.radius = r
+        mesh.height = r * 2
+    mesh.material = mat
+    m.mesh = mesh
+    return m
+
+func tree(pos):
+    var n = Node3D.new()
+    n.position = pos
+    add_child(n)
+    box(n, Vector3(0.4, 3, 0.4), Vector3(0, 1.5, 0), Color(0.35, 0.22, 0.1))
+    for k in 3:
+        ball(n, randf_range(1.0, 1.7), Vector3(randf_range(-0.8, 0.8), 3.4 + k * 0.6, 0), Color(0.1, randf_range(0.3, 0.45), 0.1))
+    return n
+
+func house(pos):
+    var n = Node3D.new()
+    n.position = pos
+    add_child(n)
+    var h = randf_range(3.0, 4.0) if randf() < 0.75 else randf_range(9.0, 18.0)
+    box(n, Vector3(5, h, 6), Vector3(0, h / 2, 0), [Color("e8d8b0"), Color("c97b5a"), Color("9fc5e8"), Color("eeeeee")].pick_random())
+    var roof = ball(n, 1, Vector3(0, h + 0.8, 0), Color("8d3b2b"), PrismMesh.new())
+    roof.scale = Vector3(5.6, 1.6, 6.4)
+    box(n, Vector3(5.05, 2, 1), Vector3(0, 1, 0), Color(0.25, 0.15, 0.1))
+    return n
+
+func person(parent, pos, shirt):
+    for x in [-0.15, 0.15]:
+        box(parent, Vector3(0.22, 0.9, 0.25), pos + Vector3(x, 0.45, 0), Color(0.1, 0.1, 0.2))
+        box(parent, Vector3(0.16, 0.75, 0.2), pos + Vector3(x * 2.6, 1.25, 0), shirt)
+        ball(parent, 0.035, pos + Vector3(x * 0.6, 1.93, 0.23), Color.BLACK)
+    box(parent, Vector3(0.6, 0.8, 0.35), pos + Vector3(0, 1.3, 0), shirt)
+    ball(parent, 0.25, pos + Vector3(0, 1.9, 0), Color(0.4, 0.25, 0.15))
+    box(parent, Vector3(0.5, 0.12, 0.5), pos + Vector3(0, 2.15, 0), Color(0.05, 0.05, 0.15))
+
+func build_truck(i):
+    var t = R.trucks[i]
+    var col = Color(t[2])
+    var hh = t[3]
+    for c in truck.get_children(): c.queue_free()
+    box(truck, Vector3(2.5, hh, 2.3), Vector3(0, 0.9 + hh / 2, -0.9), col)
+    box(truck, Vector3(2.3, 0.9, 0.05), Vector3(0, hh + 0.2, -2.07), Color("263238"))
+    box(truck, Vector3(2.6, 0.45, 0.3), Vector3(0, 0.8, -2.1 - t[4]), Color("212121"))
+    if t[4] > 0: box(truck, Vector3(2.0, 1.2, t[4]), Vector3(0, 1.5, -2.05 - t[4] / 2), col)
+    for x in [-0.8, 0.8]:
+        ball(truck, 0.18, Vector3(x, 1.25, -2.1 - t[4]), Color("fff9c4"))
     trailer = Node3D.new()
     trailer.position = Vector3(0, 0, 0.5)
     truck.add_child(trailer)
-    box(trailer, Vector3(2.6, 2.8, 9), Vector3(0, 2.1, 4.8), Color(0.85, 0.85, 0.85))
-    for z in [-1.5, 0.3]:
-        for x in [-1.2, 1.2]:
-            box(truck, Vector3(0.4, 1, 1), Vector3(x, 0.5, z), Color.BLACK)
-    for z in [6.5, 8.0]:
-        for x in [-1.2, 1.2]:
-            box(trailer, Vector3(0.4, 1, 1), Vector3(x, 0.5, z), Color.BLACK)
-    cam = Camera3D.new()
-    add_child(cam)
+    box(trailer, Vector3(2.6, 2.6, 9), Vector3(0, 2.3, 4.8), Color(0.85, 0.85, 0.85))
+    for w in [[truck, -1.6], [truck, 0.3], [trailer, 6.3], [trailer, 7.8]]:
+        for x in [-1.15, 1.15]:
+            var m = CylinderMesh.new()
+            m.top_radius = 0.55
+            m.bottom_radius = 0.55
+            m.height = 0.45
+            ball(w[0], 0, Vector3(x, 0.55, w[1]), Color(0.04, 0.04, 0.04), m).rotation_degrees.z = 90
+
+func pick(i):
+    truck_i = i
+    build_truck(i)
+    menu()
 
 func menu(msg = ""):
     run = false
@@ -101,6 +179,18 @@ func menu(msg = ""):
     menu_box.position = Vector2(340, 60)
     ui.add_child(menu_box)
     hud.text = "TanzanTruck  XP %d  TZS %d\n%s" % [save.xp, save.cash, msg]
+    if truck_i < 0:
+        for k in R.trucks.size():
+            var tb = Button.new()
+            tb.text = "Chagua lori: %s  (%d kW)" % [R.trucks[k][0], R.trucks[k][1]]
+            tb.add_theme_font_size_override("font_size", 30)
+            tb.pressed.connect(pick.bind(k))
+            menu_box.add_child(tb)
+        return
+    var back = Button.new()
+    back.text = "< Badili lori"
+    back.pressed.connect(func(): pick_again())
+    menu_box.add_child(back)
     for i in R.co.size():
         for p in 3:
             var c = R.co[i][1]
@@ -110,6 +200,10 @@ func menu(msg = ""):
             b.add_theme_font_size_override("font_size", 22)
             b.pressed.connect(start.bind(i, p))
             menu_box.add_child(b)
+
+func pick_again():
+    truck_i = -1
+    menu()
 
 func start(i, p):
     menu_box.queue_free()
@@ -123,13 +217,29 @@ func start(i, p):
     for k in R.police: list.append([k, "POLISI"])
     for k in R.fuel: list.append([k, "MAFUTA"])
     for k in R.rest: list.append([k, "PUMZIKO"])
+    for w in R.towns: list.append([max(w[1], 1.0), w[0]])
     for e in list:
+        var root = Node3D.new()
+        add_child(root)
         var n = Label3D.new()
         n.text = e[1]
         n.font_size = 200
         n.outline_size = 40
-        add_child(n)
-        marks.append({"km": e[0], "node": n})
+        n.position = Vector3(-7, 6, 0)
+        root.add_child(n)
+        if e[1] == "POLISI":
+            person(root, Vector3(-5.2, 0, 0), Color.WHITE)
+            person(root, Vector3(5.2, 0, 2), Color.WHITE)
+            for k in 6:
+                box(root, Vector3(0.5, 0.3, 0.3), Vector3(4.6 - k * 0.5, 1.1, 0), Color.RED if k % 2 == 0 else Color.WHITE)
+        if e[1] == "MIZANI":
+            box(root, Vector3(4.2, 0.15, 14), Vector3(-2, 0.05, 0), Color("9e9e9e"))
+            box(root, Vector3(4, 3, 4), Vector3(-8, 1.5, 0), Color("eeeeee"))
+            box(root, Vector3(7, 0.3, 6), Vector3(-2, 6.5, 0), Color("1565c0"))
+            for x in [-5.3, 1.3]:
+                box(root, Vector3(0.3, 6.5, 0.3), Vector3(x, 3.25, 0), Color("616161"))
+            person(root, Vector3(-5.6, 0, 3), Color("2e7d32"))
+        marks.append({"km": e[0], "node": root})
     run = true
 
 func _input(e):
@@ -186,7 +296,7 @@ func _process(dt):
         if T.km >= g[0]: grade = g[1]
     var gas = (on("GESI", KEY_W) or Input.is_physical_key_pressed(KEY_UP)) and T.fuel > 0
     var brake = on("BREKI", KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)
-    T.v = P.step(T.v, gas, brake, (16.0 + T.c) * 1000.0, grade, dt)
+    T.v = P.step(T.v, gas, brake, (16.0 + T.c) * 1000.0, grade, dt, R.trucks[truck_i][1] * 1000.0)
     var steer = float(on(">", KEY_D)) - float(on("<", KEY_A))
     T.x = clamp(T.x + steer * min(T.v, 8.0) * 0.5 * dt, -3.5, 3.5)
     truck.position.x = T.x
@@ -202,7 +312,14 @@ func _process(dt):
         t.position.z += dz
         if t.position.z > 30: t.position.z -= 400
     for m in marks:
-        m.node.position = Vector3(-7, 5, -(m.km - T.km) * 25.0)
+        m.node.position = Vector3(0, 0, -(m.km - T.km) * 25.0)
+    for h in town:
+        var at = T.km - h.position.z / 25.0
+        h.visible = R.towns.any(func(w): return at >= w[1] and at <= w[2])
+    var hz = 35.0 + fmod(T.v, 6.0) * 9.0 + T.v
+    for k in snd.get_frames_available():
+        phase = fmod(phase + hz / 22050.0, 1.0)
+        snd.push_frame(Vector2.ONE * (phase - 0.5) * (0.5 if gas else 0.25))
     traffic(dt)
     var limit = 50 if T.km < 15 or T.km > 180 else 80
     for k in R.police:
@@ -220,7 +337,7 @@ func _process(dt):
 
 func traffic(dt):
     T.spawn -= dt
-    if T.spawn < 0:
+    if T.spawn < 0 and cars.size() < 3:
         T.spawn = randf_range(3.0, 7.0)
         var coming = randf() < 0.5
         var n = box(self, Vector3(2, 2, 4), Vector3(2.0 if coming else -2.0, 1, -180), Color.ORANGE if coming else Color.PURPLE)

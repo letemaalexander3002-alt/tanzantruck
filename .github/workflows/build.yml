@@ -21,16 +21,18 @@ jobs:
           D=~/.local/share/godot/export_templates/$V.stable
           mkdir -p $D && unzip -q Godot_v$V-stable_export_templates.tpz && mv templates/* $D
           rm -rf templates *.tpz *.zip
+      - uses: actions/cache@v5
+        with: {path: /home/runner/debug.keystore, key: tt-keystore-v1}
       - name: Android
         run: |
-          keytool -genkeypair -keystore ~/debug.keystore -alias androiddebugkey -storepass android -keypass android -keyalg RSA -validity 9999 -dname CN=Debug
+          test -f ~/debug.keystore || keytool -genkeypair -keystore ~/debug.keystore -alias androiddebugkey -storepass android -keypass android -keyalg RSA -validity 9999 -dname CN=Debug
           mkdir -p ~/.config/godot
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.4.tres
       - name: Majaribio
         run: |
           godot --headless --import
           godot --headless -s test.gd
-          godot --headless --quit-after 200 2>&1 | tee run.log
+          godot --headless --quit-after 200 -- --smoke 2>&1 | tee run.log
           ! grep -E "SCRIPT ERROR|Parse Error" run.log
       - name: Jenga
         run: |
