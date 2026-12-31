@@ -28,6 +28,8 @@ jobs:
           test -f ~/debug.keystore || keytool -genkeypair -keystore ~/debug.keystore -alias androiddebugkey -storepass android -keypass android -keyalg RSA -validity 9999 -dname CN=Debug
           mkdir -p ~/.config/godot
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.4.tres
+      - name: Ramani ya OpenStreetMap
+        run: python3 fetch_map.py
       - name: Majaribio
         run: |
           godot --headless --import

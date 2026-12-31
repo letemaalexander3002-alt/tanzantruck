@@ -21,12 +21,17 @@ var truck_i = -1
 var town = []
 var snd
 var phase = 0.0
+const A = preload("res://art.gd")
+var pts = []
 
 func _ready():
     R = JSON.parse_string(FileAccess.get_file_as_string("res://rules.json"))
     if FileAccess.file_exists("user://save.json"):
         var d = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
         if d is Dictionary: save = d
+    var route = JSON.parse_string(FileAccess.get_file_as_string("res://route.json"))
+    for k in route: R[k] = route[k]
+    for q in R.pts: pts.append(Vector3(q[0], 0, q[1]))
     world()
     add_child(ui)
     hud = label(Vector2(20, 10), 26)
@@ -75,34 +80,60 @@ func box(parent, size, pos, color):
     mat.albedo_color = color
     b.material = mat
     m.mesh = b
+    m.visibility_range_end = 300.0
     m.position = pos
     parent.add_child(m)
     return m
 
+func at(d):
+    var i = clampi(int(d / 12.5), 0, pts.size() - 2)
+    var dir = (pts[i + 1] - pts[i]).normalized()
+    return [pts[i] + dir * (d - i * 12.5), dir, Vector3(-dir.z, 0, dir.x)]
+
 func world():
     var we = WorldEnvironment.new()
     env.background_mode = Environment.BG_COLOR
+    env.background_color = Color(0.5, 0.7, 0.9)
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color(0.6, 0.6, 0.6)
+    env.ambient_light_color = Color(0.55, 0.55, 0.6)
     we.environment = env
     add_child(we)
     var sun = DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-50, 30, 0)
     add_child(sun)
-    box(self, Vector3(300, 1, 600), Vector3(0, -0.6, -200), Color(0.3, 0.45, 0.2))
-    box(self, Vector3(9, 0.1, 600), Vector3(0, -0.05, -200), Color(0.15, 0.15, 0.15))
-    for i in 40:
-        things.append(box(self, Vector3(0.2, 0.05, 4), Vector3(0, 0.02, -i * 10), Color.WHITE))
-        var side = -9 if i % 2 == 0 else 9
-        things.append(tree(Vector3(side + randf_range(-2, 2), 0, -i * 10)))
-        var h = house(Vector3(-side * randf_range(1.6, 2.6), 0, -i * 10 - 5))
-        things.append(h)
-        town.append(h)
+    box(self, Vector3(14000, 1, 14000), Vector3(pts[-1].x / 2, -0.6, pts[-1].z / 2), Color(0.32, 0.45, 0.2)).visibility_range_end = 0.0
+    var st = SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for i in pts.size() - 1:
+        var a = at(i * 12.5)
+        var b = at((i + 1) * 12.5)
+        for v in [a[0] - a[2] * 4.5, b[0] - b[2] * 4.5, a[0] + a[2] * 4.5, a[0] + a[2] * 4.5, b[0] - b[2] * 4.5, b[0] + b[2] * 4.5]:
+            st.set_normal(Vector3.UP)
+            st.add_vertex(v)
+    var road = MeshInstance3D.new()
+    road.mesh = st.commit()
+    var rm = A.mat(Color(0.14, 0.14, 0.15))
+    rm.cull_mode = BaseMaterial3D.CULL_DISABLED
+    road.material_override = rm
+    add_child(road)
+    var total = (pts.size() - 1) * 12.5
+    var d = 0.0
+    while d < total:
+        var q = at(d)
+        var line = box(self, Vector3(0.2, 0.04, 4), q[0] + Vector3(0, 0.03, 0), Color.WHITE)
+        line.rotation.y = atan2(-q[1].x, -q[1].z)
+        var urban = R.towns.any(func(w): return d / 25.0 >= w[1] and d / 25.0 <= w[2])
+        for side in [-1.0, 1.0]:
+            if urban:
+                house(q[0] + q[2] * side * randf_range(13, 20)).rotation.y = line.rotation.y
+            if not urban or randf() < 0.3:
+                tree(q[0] + q[2] * side * randf_range(7, 10))
+        d += 16.0
     truck = Node3D.new()
     add_child(truck)
-    build_truck(0)
     cam = Camera3D.new()
     add_child(cam)
+    build_truck(0)
 
 func ball(parent, r, pos, color, mesh = null):
     var m = box(parent, Vector3.ONE, pos, color)
@@ -136,36 +167,10 @@ func house(pos):
     return n
 
 func person(parent, pos, shirt):
-    for x in [-0.15, 0.15]:
-        box(parent, Vector3(0.22, 0.9, 0.25), pos + Vector3(x, 0.45, 0), Color(0.1, 0.1, 0.2))
-        box(parent, Vector3(0.16, 0.75, 0.2), pos + Vector3(x * 2.6, 1.25, 0), shirt)
-        ball(parent, 0.035, pos + Vector3(x * 0.6, 1.93, 0.23), Color.BLACK)
-    box(parent, Vector3(0.6, 0.8, 0.35), pos + Vector3(0, 1.3, 0), shirt)
-    ball(parent, 0.25, pos + Vector3(0, 1.9, 0), Color(0.4, 0.25, 0.15))
-    box(parent, Vector3(0.5, 0.12, 0.5), pos + Vector3(0, 2.15, 0), Color(0.05, 0.05, 0.15))
+    A.person(parent, pos, shirt)
 
-func build_truck(i):
-    var t = R.trucks[i]
-    var col = Color(t[2])
-    var hh = t[3]
-    for c in truck.get_children(): c.queue_free()
-    box(truck, Vector3(2.5, hh, 2.3), Vector3(0, 0.9 + hh / 2, -0.9), col)
-    box(truck, Vector3(2.3, 0.9, 0.05), Vector3(0, hh + 0.2, -2.07), Color("263238"))
-    box(truck, Vector3(2.6, 0.45, 0.3), Vector3(0, 0.8, -2.1 - t[4]), Color("212121"))
-    if t[4] > 0: box(truck, Vector3(2.0, 1.2, t[4]), Vector3(0, 1.5, -2.05 - t[4] / 2), col)
-    for x in [-0.8, 0.8]:
-        ball(truck, 0.18, Vector3(x, 1.25, -2.1 - t[4]), Color("fff9c4"))
-    trailer = Node3D.new()
-    trailer.position = Vector3(0, 0, 0.5)
-    truck.add_child(trailer)
-    box(trailer, Vector3(2.6, 2.6, 9), Vector3(0, 2.3, 4.8), Color(0.85, 0.85, 0.85))
-    for w in [[truck, -1.6], [truck, 0.3], [trailer, 6.3], [trailer, 7.8]]:
-        for x in [-1.15, 1.15]:
-            var m = CylinderMesh.new()
-            m.top_radius = 0.55
-            m.bottom_radius = 0.55
-            m.height = 0.45
-            ball(w[0], 0, Vector3(x, 0.55, w[1]), Color(0.04, 0.04, 0.04), m).rotation_degrees.z = 90
+func build_truck(i, cargo = 1):
+    trailer = A.truck(truck, R.trucks[i], cargo)
 
 func pick(i):
     truck_i = i
@@ -178,7 +183,7 @@ func menu(msg = ""):
     menu_box = VBoxContainer.new()
     menu_box.position = Vector2(340, 60)
     ui.add_child(menu_box)
-    hud.text = "TanzanTruck  XP %d  TZS %d\n%s" % [save.xp, save.cash, msg]
+    hud.text = "TanzanTruck  XP %d  TZS %d\n%s\nRamani (c) OpenStreetMap" % [save.xp, save.cash, msg]
     if truck_i < 0:
         for k in R.trucks.size():
             var tb = Button.new()
@@ -240,6 +245,11 @@ func start(i, p):
                 box(root, Vector3(0.3, 6.5, 0.3), Vector3(x, 3.25, 0), Color("616161"))
             person(root, Vector3(-5.6, 0, 3), Color("2e7d32"))
         marks.append({"km": e[0], "node": root})
+    build_truck(truck_i, i)
+    for m in marks:
+        var q = at(m.km * 25.0)
+        m.node.position = q[0]
+        m.node.rotation.y = atan2(-q[1].x, -q[1].z)
     run = true
 
 func _input(e):
@@ -286,9 +296,11 @@ func press(n):
                     T.msg = "Lita 80 zimeongezwa"
 
 func _process(dt):
-    env.background_color = Color(0.5, 0.7, 0.9)
-    cam.position = Vector3(truck.position.x, 14 if far else 6, 28 if far else 14)
-    cam.rotation_degrees = Vector3(-20 if far else -10, 0, 0)
+    var q = at(T.get("km", 0.2) * 25.0)
+    var base = q[0] + q[2] * T.get("x", -2.0)
+    truck.position = base
+    cam.position = base - q[1] * (30.0 if far else 16.0) + Vector3(0, 15 if far else 6.5, 0)
+    cam.look_at(base + q[1] * 8.0 + Vector3(0, 2, 0))
     for n in btns: btns[n].visible = run
     if not run: return
     var grade = 0.0
@@ -299,8 +311,7 @@ func _process(dt):
     T.v = P.step(T.v, gas, brake, (16.0 + T.c) * 1000.0, grade, dt, R.trucks[truck_i][1] * 1000.0)
     var steer = float(on(">", KEY_D)) - float(on("<", KEY_A))
     T.x = clamp(T.x + steer * min(T.v, 8.0) * 0.5 * dt, -3.5, 3.5)
-    truck.position.x = T.x
-    truck.rotation.y = -steer * 0.08
+    truck.rotation.y = atan2(-q[1].x, -q[1].z) - steer * 0.08
     trailer.rotation.y = lerp(trailer.rotation.y, steer * 0.12, 2.0 * dt)
     var dz = T.v * dt
     T.km += dz * R.scale / 1000.0
@@ -308,14 +319,6 @@ func _process(dt):
     if T.fuel <= 0 and T.v < 0.5:
         T.fuel = 20.0
         save.cash -= 150000
-    for t in things:
-        t.position.z += dz
-        if t.position.z > 30: t.position.z -= 400
-    for m in marks:
-        m.node.position = Vector3(0, 0, -(m.km - T.km) * 25.0)
-    for h in town:
-        var at = T.km - h.position.z / 25.0
-        h.visible = R.towns.any(func(w): return at >= w[1] and at <= w[2])
     var hz = 35.0 + fmod(T.v, 6.0) * 9.0 + T.v
     for k in snd.get_frames_available():
         phase = fmod(phase + hz / 22050.0, 1.0)
@@ -340,16 +343,25 @@ func traffic(dt):
     if T.spawn < 0 and cars.size() < 3:
         T.spawn = randf_range(3.0, 7.0)
         var coming = randf() < 0.5
-        var n = box(self, Vector3(2, 2, 4), Vector3(2.0 if coming else -2.0, 1, -180), Color.ORANGE if coming else Color.PURPLE)
-        cars.append({"node": n, "v": -18.0 if coming else 8.0})
+        var n = Node3D.new()
+        add_child(n)
+        var paint = A.mat(Color.from_hsv(randf(), 0.7, 0.8), 0.5, 0.3)
+        A.box(n, Vector3(1.9, 0.8, 4.2), Vector3(0, 0.9, 0), paint)
+        A.box(n, Vector3(1.8, 0.7, 2.2), Vector3(0, 1.6, 0.2), A.mat(Color("263238"), 0.8, 0.1))
+        for sx in [-0.95, 0.95]:
+            for z in [-1.4, 1.4]: A.cyl(n, 0.4, 0.3, Vector3(sx, 0.4, z), A.mat(Color.BLACK))
+        cars.append({"node": n, "v": -18.0 if coming else 8.0, "x": 2.0 if coming else -2.0, "d": 180.0})
     for c in cars.duplicate():
-        c.node.position.z += (T.v - c.v) * dt
-        var hit = abs(c.node.position.z) < 3.0 and abs(c.node.position.x - T.x) < 2.2
+        c.d -= (T.v - c.v) * dt
+        var q = at(T.km * 25.0 + c.d)
+        c.node.position = q[0] + q[2] * c.x
+        c.node.rotation.y = atan2(-q[1].x, -q[1].z)
+        var hit = abs(c.d) < 3.0 and abs(c.x - T.x) < 2.2
         if hit:
             T.dmg += 25
             T.v *= 0.3
             T.msg = "AJALI!"
-        if hit or c.node.position.z > 20 or c.node.position.z < -250:
+        if hit or c.d < -20 or c.d > 250:
             c.node.queue_free()
             cars.erase(c)
 
