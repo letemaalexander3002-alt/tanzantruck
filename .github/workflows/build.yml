@@ -1,0 +1,44 @@
+name: Build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      V: 4.4.1
+      GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /home/runner/debug.keystore
+      GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+      GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 17}
+      - name: Godot na templates
+        run: |
+          U=https://github.com/godotengine/godot/releases/download/$V-stable
+          wget -q $U/Godot_v$V-stable_linux.x86_64.zip $U/Godot_v$V-stable_export_templates.tpz
+          unzip -q Godot_v$V-stable_linux.x86_64.zip
+          sudo mv Godot_v$V-stable_linux.x86_64 /usr/local/bin/godot
+          D=~/.local/share/godot/export_templates/$V.stable
+          mkdir -p $D && unzip -q Godot_v$V-stable_export_templates.tpz && mv templates/* $D
+          rm -rf templates *.tpz *.zip
+      - name: Android
+        run: |
+          keytool -genkeypair -keystore ~/debug.keystore -alias androiddebugkey -storepass android -keypass android -keyalg RSA -validity 9999 -dname CN=Debug
+          mkdir -p ~/.config/godot
+          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.4.tres
+      - name: Majaribio
+        run: |
+          godot --headless --import
+          godot --headless -s test.gd
+          godot --headless --quit-after 200 2>&1 | tee run.log
+          ! grep -E "SCRIPT ERROR|Parse Error" run.log
+      - name: Jenga
+        run: |
+          mkdir build
+          godot --headless --export-debug Android build/TanzanTruck.apk
+          godot --headless --export-release Windows build/TanzanTruck.exe
+          test -s build/TanzanTruck.apk && test -s build/TanzanTruck.exe
+      - uses: actions/upload-artifact@v6
+        with: {name: apk, path: build/TanzanTruck.apk}
+      - uses: actions/upload-artifact@v6
+        with: {name: exe, path: build/TanzanTruck.exe}
